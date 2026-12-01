@@ -1,6 +1,7 @@
 mod block_indexer;
 mod click;
 mod common;
+mod health;
 mod pricing;
 mod rpc;
 mod transfers;
@@ -88,6 +89,19 @@ async fn main() {
     );
 
     tracing::log::info!(target: PROJECT_ID, "Starting Transfer Indexer");
+
+    // Only the live stream serves `/indexer-health`. Range (`-e`) and backfill (`-b`) runs are
+    // expected to be behind, and have to be able to run next to the live indexer without fighting
+    // over the port. Bound before anything that can block on ClickHouse or neardata, so a start-up
+    // that hangs there reports 503 rather than refusing connections.
+    let health = (cli.block_heights.is_none() && cli.end_block_height.is_none()).then(|| {
+        health::serve_from_env(
+            "final",
+            "INDEXER_HEALTH_PORT",
+            "INDEXER_HEALTH_MAX_LATENCY_SEC",
+            PROJECT_ID,
+        )
+    });
 
     let mut exit_with_error = false;
 
@@ -291,6 +305,12 @@ async fn main() {
                     exit_with_error = true;
                     is_running.store(false, Ordering::SeqCst);
                     break;
+                }
+                // Recorded once the block is processed, not once it is in ClickHouse: unless
+                // COMMIT_EVERY_BLOCK is set, rows are committed in batches of up to 1000 blocks,
+                // so the committed block is minutes old even on a healthy indexer.
+                if let Some(health) = &health {
+                    health.record(block_timestamp, block_height);
                 }
             }
         }

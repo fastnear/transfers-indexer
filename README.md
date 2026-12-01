@@ -15,7 +15,18 @@ AUTH_BEARER_TOKEN=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
 RPC_CONCURRENCY=300
 RPCS="http://127.0.0.1:3030"
 RPC_NUM_ITERATIONS=10
+# Optional, shown with their defaults.
+INDEXER_HEALTH_PORT=3040
+INDEXER_HEALTH_MAX_LATENCY_SEC=15
 ```
+
+### Health endpoint
+
+While streaming (no `-e` or `-b`), `GET /indexer-health` on `INDEXER_HEALTH_PORT` returns 200 while
+the last processed block is younger than `INDEXER_HEALTH_MAX_LATENCY_SEC`, and 503 otherwise, with
+the details as JSON. The age is measured when the request arrives, so a stalled indexer turns 503
+by itself. It reports that blocks are being processed, not that they are in ClickHouse yet: unless
+`COMMIT_EVERY_BLOCK=true`, rows are committed in batches.
 
 ### Create clickhouse tables
 
